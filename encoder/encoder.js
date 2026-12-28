@@ -2,7 +2,12 @@
 // Captures the bundled ?live=1 devotional page in headless Chrome (CDP screencast) and pipes
 // frames to ffmpeg -> RTMP YouTube. Stream key comes ONLY from env
 // YOUTUBE_STREAM_KEY and is never logged (ffmpeg stderr is redacted).
-// Cycle: LIVE_MINS streaming, REST_MINS stopped, repeat. Auto-restart on crash.
+// CONTINUOUS streaming: RTMP ingest NEVER stops on a timer. Stopping ingest
+// ends the YouTube broadcast (auto-stop) and the same stream key cannot resume
+// it -- that is why the 28 Dec live never came back after its rest gap.
+// LIVE_MINS is now only a page-refresh interval: Chrome is relaunched while
+// ffmpeg/RTMP stays up, repeating the last frame, so the broadcast survives.
+// REST_MINS is deprecated/ignored. Auto-restart on crash/freeze.
 // DRY_RUN=1 writes an MP4 file instead of RTMP (no key needed).
 'use strict';
 const { spawn, spawnSync } = require('child_process');
@@ -16,7 +21,7 @@ const env = process.env;
 const CFG = {
   url: env.LIVE_URL || '', // empty = serve bundled local-page (default)
   width: +(env.WIDTH || 1280), height: +(env.HEIGHT || 720), fps: +(env.FPS || 24),
-  liveMins: +(env.LIVE_MINS || 60), restMins: +(env.REST_MINS || 15),
+  liveMins: +(env.LIVE_MINS || 60), restMins: +(env.REST_MINS || 0), // rest deprecated, see header
   dryRun: env.DRY_RUN === '1', drySeconds: +(env.DRY_SECONDS || 10),
   outputFile: env.OUTPUT_FILE || path.join(__dirname, 'dry-run.mp4'),
   rtmpBase: env.RTMP_URL || 'rtmp://a.rtmp.youtube.com/live2',
@@ -34,12 +39,14 @@ const CFG = {
   voiceOrder: 'hi en bn ta te mr kn es fr ar zh ja ko pt id th tr vi nl de it'.split(' '),
 };
 const state = { phase: 'starting', startedAt: new Date().toISOString(), frames: 0,
-  restarts: 0, cycle: 0, lastError: null, keyConfigured: !!CFG.key, dryRun: CFG.dryRun,
+  restarts: 0, cycle: 0, refreshes: 0, ffmpegAlive: false, lastFrameAt: null, lastError: null, keyConfigured: !!CFG.key, dryRun: CFG.dryRun,
   music: '18 vocal bhakti songs (17 Pixabay + 1 original; see musicCredits)', musicTracks: 18, musicLoopSeconds: 4156, vocalChant: true, musicCredits: ["Mahadev Hindi Bhajan 'Jata Me Ganga' Quality AI Vocals by ribhavagrawal via Pixabay (ID 560981)", "Hanuman Sankat Nashak by bhavbhaktioriginal via Pixabay (ID 467046)", "Telugu Venkateswara Bhajan by poorartistt via Pixabay (ID 585876)", "Bengali Krishna Kirtan by poorartistt via Pixabay (ID 585865)", "Maharashtrian Vitthal Abhang by poorartistt via Pixabay (ID 585851)", "Ganpati Mera Saarthi by poorartistt via Pixabay (ID 565973)", "Parvat Ki Khamoshi by poorartistt via Pixabay (ID 565976)", "Radhe Radhe Ambient Bhajan by poorartistt via Pixabay (ID 585866)", "Sankat Me Hanuman by poorartistt via Pixabay (ID 565965)", "Kanha Ki Bansuri by poorartistt via Pixabay (ID 585862)", "Shri Hari Aao by poorartistt via Pixabay (ID 574583)", "Vedanti Bhakti Bhajan by vedantibhakti via Pixabay (ID 313424)", "Jai Hanuman Sang Hanuman Chalisa Bhajan by ribhavagrawal via Pixabay (ID 584345)", "Veer Hanuman Bhajan by poorartistt via Pixabay (ID 585853)", "Ganpati Bappa Bhajan by poorartistt via Pixabay (ID 585859)", "Khatu Shyam Jay Hindi Bhajan by ribhavagrawal via Pixabay (ID 584346)", "Jagannath Rath Yatra Hindi Bhajan by poorartistt via Pixabay (ID 585874)", "Maa Durga Vandana (original synthesized mantra chant) by Sanatan Bhakti Live (original)"], voiceConfigured: false, voiceFiles: [],
   voiceEverySec: CFG.voiceEverySec, voiceLanguages: [] };
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const redact = s => CFG.key ? String(s).split(CFG.key).join('[KEY]') : String(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const withTimeout = (promise, ms, label) => Promise.race([promise,
+  sleep(ms).then(() => { throw new Error(label + ' timed out after ' + ms + 'ms'); })]);
 
 function findChrome() {
   if (env.CHROME_PATH) return env.CHROME_PATH;
@@ -65,10 +72,10 @@ async function launchPage() {
   if (!exe) throw new Error('Chrome not found. Run: npx @puppeteer/browsers install chrome-headless-shell@stable  (or set CHROME_PATH)');
   const proxy = env.HTTPS_PROXY || env.https_proxy || '';
   const proxyArg = proxy ? ['--proxy-server=' + proxy.replace(/\/\/[^@]*@/, '//')] : [];
-  const browser = await puppeteer.launch({ executablePath: exe, headless: true,
+  const browser = await withTimeout(puppeteer.launch({ executablePath: exe, headless: true,
     args: [...proxyArg, '--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
       '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required',
-      `--window-size=${CFG.width},${CFG.height}`] });
+      `--window-size=${CFG.width},${CFG.height}`] }), 60000, 'browser launch');
   const page = await browser.newPage();
   if (proxy) { try { const u = new URL(proxy);
     if (u.username) await page.authenticate({ username: decodeURIComponent(u.username),
@@ -77,7 +84,9 @@ async function launchPage() {
   const url = CFG.url + (CFG.url.includes('?') ? '&' : '?') +
     `liveMins=${CFG.liveMins}&restMins=${CFG.restMins}`;
   log('opening', url.replace(/key=[^&]*/i, 'key=[KEY]'));
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
+  } catch (e) { await closeBrowser(browser); throw e; }
   await sleep(10000); // world + overlay settle (ads/analytics may hang, ignore)
   return { browser, page };
 }
@@ -151,6 +160,38 @@ function buildVoiceCycle() {
   return out;
 }
 
+async function closeBrowser(browser) {
+  // browser.close() can hang forever; never let cleanup block the restart loop.
+  try { await withTimeout(browser.close(), 5000, 'browser close'); }
+  catch { try { const proc = browser.process(); if (proc) proc.kill('SIGKILL'); } catch {} }
+}
+
+// --- Persistent ffmpeg: survives page refreshes so RTMP ingest never drops.
+let ff = null, ffExited = true, lastFrameBuf = null, lastWriteAt = 0, feeder = null;
+function writeFrame(buf) {
+  if (!ff || ffExited || !ff.stdin.writable) return;
+  if (ff.stdin.writableLength > 8 * 1024 * 1024) return; // backpressure: drop
+  try { ff.stdin.write(buf); lastWriteAt = Date.now(); } catch {}
+}
+function ensureFfmpeg() {
+  if (ff && !ffExited) return ff;
+  ff = startFfmpeg(); ffExited = false; state.ffmpegAlive = true;
+  ff.on('exit', code => { ffExited = true; state.ffmpegAlive = false;
+    if (code) state.lastError = 'ffmpeg exit ' + code; });
+  if (!feeder) feeder = setInterval(() => {
+    // Repeat last frame while Chrome restarts / page freezes, so YouTube
+    // ingest stays alive (wallclock timestamps + output fps fill the gap).
+    if (lastFrameBuf && Date.now() - lastWriteAt > 450) writeFrame(lastFrameBuf);
+  }, 500);
+  return ff;
+}
+async function shutdownFfmpeg() {
+  if (!ff || ffExited) return;
+  try { ff.stdin.end(); } catch {}
+  await Promise.race([new Promise(r => ff.on('exit', r)),
+    sleep(8000).then(() => { try { ff.kill('SIGKILL'); } catch {} })]);
+}
+
 function startFfmpeg() {
   // Audio: generated ambient pad (original sine chords, copyright-free) with
   // multi-language narration rotation looped over it; music ducks under voice via
@@ -195,42 +236,50 @@ function startFfmpeg() {
 }
 
 async function streamOnce(seconds) {
+  state.lastError = null; // stale error must not fail later healthy cycles
+  ensureFfmpeg();
   const { browser, page } = await launchPage();
-  const ff = startFfmpeg();
-  let ffDone = false;
-  ff.on('exit', code => { ffDone = true; if (code) state.lastError = 'ffmpeg exit ' + code; });
-  const client = await page.createCDPSession();
+  let client;
+  try {
+    client = await withTimeout(page.createCDPSession(), 30000, 'CDP session');
+  } catch (e) { await closeBrowser(browser); throw e; }
   let lastFrameAt = Date.now();
   client.on('Page.screencastFrame', async ev => {
     state.frames++; lastFrameAt = Date.now(); state.lastFrameAt = new Date(lastFrameAt).toISOString();
-    try { ff.stdin.write(Buffer.from(ev.data, 'base64')); } catch {}
+    lastFrameBuf = Buffer.from(ev.data, 'base64');
+    writeFrame(lastFrameBuf);
     try { await client.send('Page.screencastFrameAck', { sessionId: ev.sessionId }); } catch {}
   });
-  await client.send('Page.startScreencast',
-    { format: 'jpeg', quality: 72, maxWidth: CFG.width, maxHeight: CFG.height, everyNthFrame: 1 });
+  try {
+    await withTimeout(client.send('Page.startScreencast',
+      { format: 'jpeg', quality: 72, maxWidth: CFG.width, maxHeight: CFG.height, everyNthFrame: 1 }),
+      30000, 'startScreencast');
+  } catch (e) { await closeBrowser(browser); throw e; }
   state.phase = CFG.dryRun ? 'dry-run' : 'live';
-  log(state.phase, 'for', seconds, 'seconds');
+  log(state.phase, 'page cycle for', seconds, 'seconds (ffmpeg/RTMP stays up across cycles)');
   const t0 = Date.now();
   const freezeMs = +(env.FREEZE_RESTART_SEC || 60) * 1000;
-  while ((Date.now() - t0) / 1000 < seconds && !ffDone) {
+  let reason = 'refresh';
+  while ((Date.now() - t0) / 1000 < seconds && !ffExited) {
     await sleep(500);
-    // Freeze watchdog: frame band = page/Chrome atka. Khud restart,
-    // haath se Railway restart na karna pade.
     if (!CFG.dryRun && Date.now() - lastFrameAt > freezeMs) {
-      state.lastError = 'freeze watchdog: no frames ' + (freezeMs / 1000) + 's (auto-restart)';
-      log(state.lastError);
-      try { ff.kill('SIGKILL'); } catch {}
+      // Page/Chrome frozen: relaunch page only. Killing ffmpeg here would
+      // end the YouTube broadcast; the feeder repeats the last frame instead.
+      log('freeze watchdog: no frames', freezeMs / 1000, 's - relaunching page, RTMP kept alive');
+      reason = 'freeze-refresh';
       break;
     }
   }
-  try { await client.send('Page.stopScreencast'); } catch {}
-  try { ff.stdin.end(); } catch {}
-  await Promise.race([new Promise(r => ff.on('exit', r)), sleep(8000).then(() => ff.kill('SIGKILL'))]);
-  await browser.close().catch(() => {});
-  if (!CFG.dryRun && state.lastError &&
-      /ffmpeg exit|broken pipe|freeze watchdog/i.test(state.lastError)) {
-    throw new Error(state.lastError);
+  try { await withTimeout(client.send('Page.stopScreencast'), 3000, 'stopScreencast'); } catch {}
+  await closeBrowser(browser);
+  if (ffExited) {
+    const err = state.lastError || 'ffmpeg exited';
+    ff = null;
+    if (CFG.dryRun) return 'dry-done'; // ffmpeg -t ends itself: expected
+    throw new Error(err);
   }
+  if (reason === 'freeze-refresh') state.refreshes++;
+  return reason;
 }
 
 function serveLocalPage() { // optional: stream bundled copy, no external page fetch
@@ -249,7 +298,7 @@ async function main() {
   http.createServer((req, res) => {
     if (req.url === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: state.phase === 'live' || state.phase === 'dry-run' || state.phase === 'rest',
+      res.end(JSON.stringify({ ok: state.phase === 'live' || state.phase === 'dry-run' || state.ffmpegAlive,
         ...state, uptimeSec: Math.round(process.uptime()) }));
     } else { res.writeHead(404); res.end(); }
   }).listen(CFG.healthPort, () => log('health on :' + CFG.healthPort + '/health'));
@@ -258,21 +307,25 @@ async function main() {
     console.error('YOUTUBE_STREAM_KEY env is not set. Refusing to stream. Use DRY_RUN=1 to test.');
     process.exit(2);
   }
-  if (CFG.dryRun) { await streamOnce(CFG.drySeconds + 4); state.phase = 'done'; log('dry-run file:', CFG.outputFile); process.exit(0); }
+  if (CFG.dryRun) { await streamOnce(CFG.drySeconds + 4); await shutdownFfmpeg();
+    state.phase = 'done'; log('dry-run file:', CFG.outputFile); process.exit(0); }
+  if (CFG.restMins > 0) log('WARNING: REST_MINS=' + CFG.restMins +
+    ' ignored - stopping ingest ends the YouTube broadcast; continuous mode instead.');
 
   let backoff = 5000;
-  for (;;) { // 1h live / 15m rest loop, restart on crash
+  for (;;) { // continuous live; page refreshes every LIVE_MINS, RTMP never stops
+    const cycleStart = Date.now();
     try {
       state.cycle++;
-      await streamOnce(CFG.liveMins * 60);
-      backoff = 5000;
-      state.phase = 'rest';
-      log('rest', CFG.restMins, 'minutes');
-      await sleep(CFG.restMins * 60 * 1000);
+      const reason = await streamOnce(CFG.liveMins > 0 ? CFG.liveMins * 60 : 3600);
+      if (Date.now() - cycleStart > 120000) backoff = 5000;
+      state.phase = 'live';
+      log('page cycle done (' + reason + '), relaunching page immediately; stream continues');
     } catch (e) {
       state.restarts++; state.lastError = redact(e.message || e); state.phase = 'restarting';
+      if (Date.now() - cycleStart > 120000) backoff = 5000;
       log('error:', state.lastError, '- retry in', backoff / 1000, 's');
-      await sleep(backoff); backoff = Math.min(backoff * 2, 120000);
+      await sleep(backoff); backoff = Math.min(backoff * 2, 30000);
     }
   }
 }
