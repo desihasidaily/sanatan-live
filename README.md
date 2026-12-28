@@ -14,4 +14,6 @@ Few-file GitHub upload:
 - Health: `GET /health`
 - Local test without key: `DRY_RUN=1 DRY_SECONDS=10 node encoder.js` (writes dry-run.mp4)
 
-All visuals/music original/generated — copyright-free. Views/subscribers not guaranteed.
+## Credits
+
+Stock visuals courtesy of Pixabay contributors via Pixabay (https://pixabay.com), used under the Pixabay Content License. Music original/generated. Views/subscribers not guaranteed.
