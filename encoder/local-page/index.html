@@ -16,13 +16,13 @@
     padding:10px 22px;font-size:16px;cursor:pointer}
   #bar button:hover{background:rgba(110,40,140,.9)}
   body.live #bar{display:none}
-  #supportCard{position:fixed;right:2.2%;top:32%;width:27vh;z-index:6;text-align:center;
-    background:rgba(12,5,28,.95);border:1.5px solid #ffb347;border-radius:18px;padding:1.6vh 1.4vh;
-    color:#fff7dd;opacity:0;transition:opacity 1.2s ease;pointer-events:none}
-  #supportCard.show{opacity:1}
-  #supportCard img{width:19vh;height:19vh;background:#fff;border-radius:10px;padding:1.1vh;box-sizing:border-box}
-  #supportCard .t{font-weight:700;font-size:2.5vh;margin-bottom:.8vh;color:#ffd166}
-  #supportCard .s{font-size:1.9vh;line-height:1.35;margin-top:.8vh;color:#ffe9b0}
+  /* permanent-qr-v2: always visible corner card (rotation removed 29 Dec 2026) */
+  #supportCard{position:fixed;right:1.6%;top:29%;width:23vh;z-index:50;text-align:center;
+    background:rgba(12,5,28,.96);border:1.5px solid #ffb347;border-radius:18px;padding:1.4vh 1.2vh;
+    color:#fff7dd;opacity:1;pointer-events:none;box-shadow:0 8px 32px rgba(0,0,0,.55)}
+  #supportCard img{display:block;margin:0 auto;width:17.5vh;height:17.5vh;background:#fff;border-radius:10px;padding:1vh;box-sizing:border-box}
+  #supportCard .t{font-weight:800;font-size:2.4vh;margin-bottom:.7vh;color:#ffd166}
+  #supportCard .s{font-size:1.85vh;line-height:1.35;margin-top:.7vh;color:#ffe9b0;font-weight:700}
 </style>
 </head>
 <body>
@@ -215,21 +215,7 @@ function wrapText(text, cx, y, maxW, lh){
 
 function frame(now){
   requestAnimationFrame(frame);
-/* ---- support QR card: shows 25s every 2 minutes, mantra area stays clear.
-   ?qr=1 forces it visible (test), ?qr=0 hides it. Voluntary support only. ---- */
-(function(){
-  var card = document.getElementById('supportCard');
-  if(!card) return;
-  var mode = Q.get('qr');
-  if(mode === '0'){ card.remove(); return; }
-  if(mode === '1'){ card.classList.add('show'); return; }
-  var t0 = Date.now();
-  function tick(){
-    var phase = ((Date.now() - t0) / 1000) % 120;
-    card.classList.toggle('show', phase >= 20 && phase < 45);
-  }
-  tick(); setInterval(tick, 1000);
-})();
+/* support QR: permanent corner card, no rotation (permanent-qr-v2) */
  /* schedule first: one bad frame must never stop the live */
   const t = now/1000;
   if(now - sceneT0 > SCENE_SEC*1000){ sceneIdx = (sceneIdx+1)%SCENES.length; sceneT0 = now; }
