@@ -2,6 +2,10 @@
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https: blob:; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self' https: wss: data: blob:; frame-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https:; upgrade-insecure-requests">
+
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sanatan Bhakti Live — Mantra Jaap, Katha & Aarti | सनातन भक्ति लाइव</title>
 <meta name="description" content="Always-live devotional stream: mantra jaap, short katha lines and aarti scenes with original music. Hindi + English captions. ॐ नमः शिवाय, हरे कृष्ण, जय श्री राम।">
@@ -16,10 +20,22 @@
     padding:10px 22px;font-size:16px;cursor:pointer}
   #bar button:hover{background:rgba(110,40,140,.9)}
   body.live #bar{display:none}
+  #supportCard{position:fixed;right:2.2%;top:32%;width:27vh;z-index:6;text-align:center;
+    background:rgba(12,5,28,.95);border:1.5px solid #ffb347;border-radius:18px;padding:1.6vh 1.4vh;
+    color:#fff7dd;opacity:0;transition:opacity 1.2s ease;pointer-events:none}
+  #supportCard.show{opacity:1}
+  #supportCard img{width:19vh;height:19vh;background:#fff;border-radius:10px;padding:1.1vh;box-sizing:border-box}
+  #supportCard .t{font-weight:700;font-size:2.5vh;margin-bottom:.8vh;color:#ffd166}
+  #supportCard .s{font-size:1.9vh;line-height:1.35;margin-top:.8vh;color:#ffe9b0}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="supportCard" aria-hidden="true">
+  <div class="t">Support Bhakti Live</div>
+  <img src="support-qr.png" alt="Support QR code">
+  <div class="s">Scan QR — voluntary support<br>Razorpay secure page · ₹10 se</div>
+</div>
 <div id="bar">
   <button id="musicBtn">🔔 संगीत चालू करें · Play Music</button>
   <button id="nextBtn">अगला दृश्य · Next Scene</button>
@@ -202,7 +218,23 @@ function wrapText(text, cx, y, maxW, lh){
 }
 
 function frame(now){
-  requestAnimationFrame(frame); /* schedule first: one bad frame must never stop the live */
+  requestAnimationFrame(frame);
+/* ---- support QR card: shows 25s every 2 minutes, mantra area stays clear.
+   ?qr=1 forces it visible (test), ?qr=0 hides it. Voluntary support only. ---- */
+(function(){
+  var card = document.getElementById('supportCard');
+  if(!card) return;
+  var mode = Q.get('qr');
+  if(mode === '0'){ card.remove(); return; }
+  if(mode === '1'){ card.classList.add('show'); return; }
+  var t0 = Date.now();
+  function tick(){
+    var phase = ((Date.now() - t0) / 1000) % 120;
+    card.classList.toggle('show', phase >= 20 && phase < 45);
+  }
+  tick(); setInterval(tick, 1000);
+})();
+ /* schedule first: one bad frame must never stop the live */
   const t = now/1000;
   if(now - sceneT0 > SCENE_SEC*1000){ sceneIdx = (sceneIdx+1)%SCENES.length; sceneT0 = now; }
   const sc = SCENES[sceneIdx], nxt = SCENES[(sceneIdx+1)%SCENES.length];

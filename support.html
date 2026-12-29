@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Support Bhakti Live — Sanatan Bhakti World | सनातन भक्ति</title>
+<meta name="description" content="Voluntary support for Sanatan Bhakti Live. The bhakti live is free for everyone, always. Support only if you wish — no pressure.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://god-ai-server.onrender.com; frame-src https://api.razorpay.com https://checkout.razorpay.com; object-src 'none'; base-uri 'self'; form-action 'self' https:; upgrade-insecure-requests">
+<style>
+  body{margin:0;background:linear-gradient(160deg,#1a0b33,#3b1663 55%,#7a2e6d);color:#fff7dd;
+    font-family:'Noto Sans Devanagari','Noto Sans',system-ui,sans-serif;min-height:100vh}
+  main{max-width:560px;margin:0 auto;padding:28px 18px 48px}
+  h1{font-size:28px;margin:8px 0 4px}
+  .om{font-size:52px;text-align:center;color:#ffd166;text-shadow:0 0 26px #ffb347;margin:10px 0 0}
+  .card{background:rgba(12,5,28,.72);border:1px solid #ffb347;border-radius:20px;padding:20px;margin-top:18px}
+  .small{font-size:14px;line-height:1.55;color:#ffe9b0}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+  .chip{background:rgba(60,20,90,.85);color:#ffe9b0;border:1px solid #ffb347;border-radius:999px;
+    padding:10px 18px;font-size:16px;cursor:pointer}
+  input[type=number],input[type=text]{padding:12px;border-radius:12px;width:100%;box-sizing:border-box;
+    margin-top:6px;border:1px solid #ffb347;background:#fff7dd;color:#1a0b33;font-size:16px}
+  label{font-size:14px;color:#ffe9b0}
+  #donateBtn{background:#ff7b1c;color:#1a0b33;border:0;border-radius:999px;padding:14px 22px;
+    font-size:17px;font-weight:800;cursor:pointer;width:100%;margin-top:14px}
+  #donateBtn:disabled{opacity:.6}
+  a{color:#ffd166}
+</style>
+</head>
+<body>
+<main>
+  <div class="om">ॐ</div>
+  <h1>🙏 Support Bhakti Live</h1>
+  <p class="small">Sanatan Bhakti Live is <b>free for everyone, always</b> — mantra jaap, katha and aarti, day and night.
+  Running the live stream costs money every month. If the bhakti live brings you peace and you wish to help,
+  a small voluntary support (from ₹10) helps keep it running.</p>
+  <p class="small"><b>Support is fully your choice — no pressure at all.</b> Watching, liking and sharing
+  is also a big support. Donating does not buy anything and no special result is promised.</p>
+
+  <div class="card">
+    <div class="chips" role="group" aria-label="Support amount">
+      <button type="button" class="chip" data-amount="10">₹10</button>
+      <button type="button" class="chip" data-amount="20">₹20</button>
+      <button type="button" class="chip" data-amount="50">₹50</button>
+      <button type="button" class="chip" data-amount="100">₹100</button>
+      <button type="button" class="chip" id="customBtn">Your amount</button>
+    </div>
+    <p><label for="amount">Support amount (₹, minimum 10)</label><br>
+    <input id="amount" type="number" min="10" max="100000" step="1" value="50" inputmode="numeric" autocomplete="off"></p>
+    <p><label for="donorName">Your name (optional, for our thank-you record)</label><br>
+    <input id="donorName" type="text" maxlength="60" autocomplete="name" placeholder="Example: Rahul"></p>
+    <p><label for="message">Message (optional)</label><br>
+    <input id="message" type="text" maxlength="200" autocomplete="off" placeholder="Jai Shri Ram 🙏"></p>
+    <p><label><input type="checkbox" id="age18"> I confirm I am 18 or older.</label></p>
+    <button type="button" id="donateBtn">🙏 Support — UPI / QR / Card / NetBanking</button>
+    <p class="small" id="status" aria-live="polite">Secure Razorpay payment — UPI, card and netbanking.
+    Enter payment details only on Razorpay's secure page, never on this page.
+    The server verifies every payment before it is recorded.</p>
+  </div>
+  <p class="small" style="text-align:center;margin-top:18px">
+    <a href="./">← Back to Bhakti Live page</a> · Jai Shri Ram 🙏</p>
+</main>
+<script>
+/* Sanatan Bhakti Live voluntary support (sanatan_donation).
+   Server creates + locks the order amount and verifies the Razorpay
+   signature. No payment secret is present in this page; the public
+   Key ID comes from the server order response. */
+(function(){
+  var busy=false, BASE='https://god-ai-server.onrender.com';
+  function el(id){return document.getElementById(id)}
+  function status(m){el('status').textContent=m}
+  function setBusy(v){busy=v;var b=el('donateBtn');b.disabled=v;
+    b.textContent=v?'Please wait…':'🙏 Support — UPI / QR / Card / NetBanking'}
+  function mark(amount){
+    document.querySelectorAll('[data-amount]').forEach(function(btn){
+      var on=Number(btn.getAttribute('data-amount'))===amount;
+      btn.style.outline=on?'2px solid #ffd166':'';btn.style.fontWeight=on?'800':'';
+    });
+  }
+  document.querySelectorAll('[data-amount]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var a=Number(btn.getAttribute('data-amount'));
+      el('amount').value=a;mark(a);
+      status('You selected ₹'+a.toLocaleString('en-IN')+'. Press Support when you are ready.');
+    });
+  });
+  el('customBtn').addEventListener('click',function(){
+    mark(0);el('amount').focus();el('amount').select();
+    status('Write your own support amount between ₹10 and ₹100,000.');
+  });
+  el('amount').addEventListener('input',function(){mark(Number(el('amount').value))});
+  mark(50);
+  function loadCheckout(cb){
+    if(window.Razorpay){cb();return}
+    var sc=document.createElement('script');
+    sc.src='https://checkout.razorpay.com/v1/checkout.js';
+    sc.onload=cb;
+    sc.onerror=function(){setBusy(false);
+      status('The secure payment page did not load. Check your internet and try again. No money was charged.')};
+    document.head.appendChild(sc);
+  }
+  el('donateBtn').addEventListener('click',function(){
+    if(busy)return;
+    if(!el('age18').checked){
+      status('Please confirm you are 18 or older before supporting. No money was charged.');
+      el('age18').focus();return;
+    }
+    var amount=Number(el('amount').value);
+    if(!Number.isInteger(amount)||amount<10||amount>100000){
+      status('Please choose a whole-rupee support amount between ₹10 and ₹100,000. No money was charged.');
+      el('amount').focus();el('amount').select();return;
+    }
+    var donorName=String(el('donorName').value||'').trim().slice(0,60);
+    var message=String(el('message').value||'').trim().slice(0,200);
+    setBusy(true);
+    status('Creating your secure ₹'+amount.toLocaleString('en-IN')+' support order…');
+    fetch(BASE+'/api/payments/create-order',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({product:'sanatan_donation',amountRupees:amount,
+        donorName:donorName||undefined,message:message||undefined})})
+    .then(function(r){return r.json().catch(function(){return{}}).then(function(d){return{status:r.status,data:d}})})
+    .then(function(res){
+      var order=res.data||{};
+      if(res.status!==200||!order.orderId||!order.keyId){
+        setBusy(false);
+        status(order.message||'The support order did not start. No money was charged. Please try again in a little while.');
+        return;
+      }
+      loadCheckout(function(){
+        var rz=new Razorpay({key:order.keyId,order_id:order.orderId,
+          amount:order.amount,currency:order.currency||'INR',name:'Sanatan Bhakti Live',
+          description:'Voluntary support — keep Bhakti Live free for everyone',
+          prefill:{name:donorName||undefined},
+          notes:{product:'sanatan_donation',source:'sanatan-bhakti-live'},
+          theme:{color:'#ff7b1c'},
+          handler:function(p){
+            status('Payment received. Verifying it securely on the server…');
+            fetch(BASE+'/api/payments/verify',{method:'POST',
+              headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({
+                razorpay_order_id:p.razorpay_order_id||order.orderId,
+                razorpay_payment_id:p.razorpay_payment_id,
+                razorpay_signature:p.razorpay_signature})})
+            .then(function(r){return r.json().catch(function(){return{}}).then(function(d){return{status:r.status,data:d}})})
+            .then(function(v){
+              setBusy(false);
+              if(v.status===200&&v.data&&v.data.verified){
+                status('✅ '+(v.data.message||'Thank you for supporting Bhakti Live. Jai Shri Ram 🙏')+
+                  ' Payment ID: '+(p.razorpay_payment_id||''));
+              }else{
+                status('Payment was received, but verification did not complete. Please keep this Payment ID and report it: '+(p.razorpay_payment_id||''));
+              }
+            })
+            .catch(function(){setBusy(false);
+              status('Payment was received, but the server could not be reached for verification. Please keep this Payment ID and report it: '+(p.razorpay_payment_id||''))});
+          },
+          modal:{ondismiss:function(){setBusy(false);
+            status('Payment window closed. No support payment was completed.')}}});
+        rz.on('payment.failed',function(){setBusy(false);
+          status('Payment failed or was cancelled. No successful payment was recorded. You can try again.')});
+        rz.open();
+      });
+    })
+    .catch(function(){setBusy(false);
+      status('The payment server is waking up. Wait a minute and press Support again. No money was charged.')});
+  });
+})();
+</script>
+</body>
+</html>
