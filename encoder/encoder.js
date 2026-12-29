@@ -287,7 +287,8 @@ function serveLocalPage() { // optional: stream bundled copy, no external page f
   http.createServer((req, res) => {
     const f = path.join(root, req.url.split('?')[0] === '/' ? 'index.html' : req.url.split('?')[0]);
     fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); }
-      else { res.writeHead(200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : 'text/html' }); res.end(d); } });
+      else { res.writeHead(200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript'
+        : f.endsWith('.png') ? 'image/png' : 'text/html' }); res.end(d); } });
   }).listen(8791);
   CFG.url = 'http://127.0.0.1:8791/?live=1';
   log('serving bundled sanatan local-page on :8791');
