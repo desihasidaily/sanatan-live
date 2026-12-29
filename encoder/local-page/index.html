@@ -23,6 +23,10 @@
   #supportCard img{display:block;margin:0 auto;width:17.5vh;height:17.5vh;background:#fff;border-radius:10px;padding:1vh;box-sizing:border-box}
   #supportCard .t{font-weight:800;font-size:2.4vh;margin-bottom:.7vh;color:#ffd166}
   #supportCard .s{font-size:1.85vh;line-height:1.35;margin-top:.7vh;color:#ffe9b0;font-weight:700}
+  #thanksBanner{position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:60;
+    display:none;max-width:72%;text-align:center;background:rgba(60,16,8,.94);
+    border:2.5px solid #ffb347;border-radius:22px;padding:2.2vh 3.4vh;color:#fff7dd;
+    font-size:4.2vh;font-weight:800;line-height:1.35;box-shadow:0 12px 44px rgba(0,0,0,.6)}
 </style>
 </head>
 <body>
@@ -32,6 +36,7 @@
   <img src="support-qr.png" alt="Support QR code">
   <div class="s">Scan QR — voluntary support<br>Razorpay secure page · ₹10 se</div>
 </div>
+<div id="thanksBanner" aria-hidden="true"></div>
 <div id="bar">
   <button id="musicBtn">🔔 संगीत चालू करें · Play Music</button>
   <button id="nextBtn">अगला दृश्य · Next Scene</button>
@@ -389,6 +394,38 @@ document.getElementById('musicBtn').onclick = function(){
   audio = { ctx: AC, timer };
   this.textContent = '🔇 संगीत बंद करें · Stop Music';
 };
+</script>
+
+<script>
+/* Donation thank-you banner (29 Dec 2026): naam payment confirm ke baad
+   server se aata hai; purane donation baseline me chhup jate hain. */
+(function(){
+  var q=new URLSearchParams(location.search);
+  var live=q.get('live')==='1'||q.get('thanks')==='demo';
+  var el=document.getElementById('thanksBanner'); if(!el||!live)return;
+  var seen={}, baseline=false, queue=[], showing=false;
+  function show(item){
+    showing=true;
+    el.textContent='🙏 Dhanyavaad '+item.name+' ji — ₹'+item.amountRupees+' support 🙏';
+    el.style.display='block';
+    setTimeout(function(){el.style.display='none';showing=false;
+      if(queue.length)show(queue.shift());},12000);
+  }
+  function poll(){
+    fetch('https://god-ai-server.onrender.com/api/donation-shoutouts?product=sanatan_donation&limit=20')
+    .then(function(r){return r.json()}).then(function(d){
+      (d.shoutouts||[]).forEach(function(s){
+        if(seen[s.id])return; seen[s.id]=1;
+        if(baseline)queue.push(s);
+      });
+      baseline=true;
+      if(!showing&&queue.length)show(queue.shift());
+    }).catch(function(){});
+  }
+  if(q.get('thanks')==='demo'){
+    show({name:'Priya Das',amountRupees:51});
+  } else { poll(); setInterval(poll,15000); }
+})();
 </script>
 </body>
 </html>
